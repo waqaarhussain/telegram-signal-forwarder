@@ -1,0 +1,49 @@
+name: Build Windows release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m unittest -v
+      - name: Package standalone EXE
+        run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name TelegramSignalForwarder --hidden-import pystray._win32 app.py
+      - name: Verify build and checksum
+        shell: pwsh
+        run: |
+          if (!(Test-Path dist/TelegramSignalForwarder.exe)) { throw "Executable not built" }
+          $hash = (Get-FileHash dist/TelegramSignalForwarder.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  TelegramSignalForwarder.exe" | Set-Content dist/SHA256.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TelegramSignalForwarder-Windows-x64
+          path: |
+            dist/TelegramSignalForwarder.exe
+            dist/SHA256.txt
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Telegram Signal Forwarder v1.0.0
+          files: |
+            dist/TelegramSignalForwarder.exe
+            dist/SHA256.txt
+          fail_on_unmatched_files: true
+          body: |
+            Standalone Windows x64 tray forwarder. Includes automatic reconnect,
+            missed-message checks, channel selection and reply-aware relay.
+            API credentials and session data remain on your Windows VPS.
+            See README for setup and reliability limitations.
